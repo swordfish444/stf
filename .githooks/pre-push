@@ -1,0 +1,43 @@
+#!/bin/sh
+# Git provides one line per updated ref. Never validate a different checkout.
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+base=$(git rev-parse --verify -q HEAD^ || git hash-object -t tree /dev/null)
+if [ "$#" -gt 0 ]; then
+  check=false
+  while read -r ref oid dest previous; do
+    case "$oid" in *[!0]*) ;; *) continue ;; esac
+    if [ "$(git rev-parse "$oid^{commit}")" != "$(git rev-parse HEAD)" ]; then
+      echo "Push one checked-out revision at a time." >&2
+      exit 1
+    fi
+    if "$check" || ! git cat-file -e "$previous^{commit}" 2>/dev/null; then
+      base=$(git hash-object -t tree /dev/null)
+    else
+      base=$previous
+    fi
+    check=true
+  done
+  "$check" || exit 0
+fi
+git diff --quiet HEAD -- || { echo "Commit or set aside tracked changes before pushing." >&2; exit 1; }
+node .github/scripts/plan-matrix.mts
+node tools/ios-prototype/main.mts --help
+npm run test:ios-prototype
+# Validate the test configuration with disposable values, without touching adb.
+mock=$(mktemp -d)
+trap 'rmdir "$mock"' EXIT
+STF_ADB_KEYS="$mock" STF_SECRET="$(openssl rand -hex 32)" docker compose -f docker-compose.yaml -f test/compose/docker-compose.yaml config --quiet
+if ! git diff --quiet "$base" HEAD -- . ':(exclude).githooks/**' ':(exclude).github/workflows/**' ':(exclude)**.md'; then
+  npm install --no-audit --no-fund --package-lock=false
+  if [ -d .github/workflows ]; then node .github/scripts/check-run-blocks.mts; fi
+  node build.mts compile
+  node build.mts clean webpack
+  ./bin/stf -V
+  npm run lint
+  npm run test:unit
+  npm run test:component
+  (cd test/playwright && npm install --no-audit --no-fund --package-lock=false)
+  npx tsc -p test/playwright/tsconfig.json
+  docker build -f Dockerfile .
+fi

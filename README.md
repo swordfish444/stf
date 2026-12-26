@@ -517,3 +517,7 @@ See [LICENSE](LICENSE).
 Copyright © 2017 The OpenSTF Project. All Rights Reserved.
 
 Project is a part of [OW2 consortium](https://projects.ow2.org/view/devicefarmer/).
+
+## Local push checks
+
+Run `git config --local core.hooksPath .githooks` once in each clone. Run `.githooks/pre-push` to check a clean committed checkout by hand. Checks run on the pushing machine. Node 22.18+, npm and Docker Compose are needed for the Android plan, iOS prototype and Compose checks. Source changes also run native dependency installation, compile, webpack, CLI, lint, unit, component, Playwright typing and container build checks. Connected devices, emulator suites, Linux service integration, publishing and signing stay separate. Never run device suites against attached personal or farm devices from this hook.
